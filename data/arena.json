@@ -2620,6 +2620,119 @@
     "min": 78.38,
     "max": 81.36
    }
+  },
+  {
+   "key": "WeMM-Decision-27B",
+   "name": "WeMM-Decision-27B",
+   "developer": "Tencent",
+   "size": "27B",
+   "group": "open",
+   "reasoning": "No",
+   "release": "tencent/WeMM-Decision-27B",
+   "release_url": "https://huggingface.co/tencent/WeMM-Decision-27B",
+   "logo": "assets/logos/tencent.png",
+   "score": 73.4606,
+   "domains": {
+    "sentiment": 89.75,
+    "intent": 72.046,
+    "math": 69.0,
+    "code": 64.2857,
+    "science": 66.25,
+    "knowledge": 95.5,
+    "safety": 75.9494,
+    "retrieval": 64.0,
+    "verification": 95.0,
+    "tools": 73.0769,
+    "web": 43.2084
+   },
+   "tiers": {
+    "sentiment": {
+     "All": 90
+    },
+    "intent": {
+     "E": 100,
+     "M": 83,
+     "H": 72
+    },
+    "math": {
+     "E": 98,
+     "M": 88,
+     "H": 79,
+     "V": 47
+    },
+    "code": {
+     "E": 88,
+     "M": 76,
+     "H": 64
+    },
+    "science": {
+     "E": 98,
+     "M": 96,
+     "H": 66
+    },
+    "knowledge": {
+     "All": 96
+    },
+    "safety": {
+     "E": 86,
+     "M": 81,
+     "H": 76
+    },
+    "retrieval": {
+     "E": 98,
+     "M": 88,
+     "H": 64
+    },
+    "verification": {
+     "E": 99,
+     "M": 97,
+     "H": 95
+    },
+    "tools": {
+     "E": 97,
+     "M": 89,
+     "H": 73
+    },
+    "web": {
+     "E": 99,
+     "M": 75,
+     "H": 43
+    }
+   },
+   "reliability": {
+    "R": 79.48,
+    "S": 0.9559,
+    "N": 0.6608
+   },
+   "latency": {
+    "mean_ms": 200.4,
+    "timing": "one H100",
+    "p90_ms": 528.2,
+    "p99_ms": 983.4
+   },
+   "note": "Added after the paper (2026-12-06): leaderboard run by the model's developers with the released evaluator on the paper-version release; latency and reliability measured by us on the released weights in the paper's settings.",
+   "added": "2026-12-06",
+   "analysis": false,
+   "order_acc": {
+    "n": 939,
+    "original": 86.58,
+    "runs": [
+     86.05,
+     85.84,
+     86.26,
+     85.84,
+     86.05,
+     85.94,
+     86.26,
+     85.84,
+     86.47,
+     85.94,
+     86.26,
+     86.05
+    ],
+    "min": 85.84,
+    "max": 86.58
+   }
   }
  ],
  "analysis": [
@@ -2847,7 +2960,7 @@
   "domains": 11,
   "families": 5,
   "models": 21,
-  "added_models": 1
+  "added_models": 2
  },
  "provenance": {
   "ranking": {

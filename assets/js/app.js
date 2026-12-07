@@ -171,8 +171,13 @@
   // Key results: the paper's headline findings, each with a small chart; a tile opens the matching Results chart.
   const mini = (rows, max, fmt) => `<div class="mini">${rows.map(([l, v, c]) => `<div class="mr"><span class="ml">${l}</span><span class="mt"><i style="--w:${(100 * v / max).toFixed(1)}%;--c:${c}"></i></span><span class="mv">${fmt(v)}</span></div>`).join("")}</div>`;
   function kres() {
-    const best = top(S1, o => o.score, 1)[0], slow = top(M.filter(m => m.group === "open"), m => m.latency.mean_ms, 1)[0];
-    const [r1, r2] = top(S1, R_, 2), gaps = D.domains.map(d => best.domains[d.id] - LUNA.domains[d.id]), lo = Math.min(...gaps), hi = Math.max(...gaps);
+    // the paper's headline findings: the top scorer among the models with every measurement (a submitted model may lack
+    // reliability and latency; preview 2026-12-07)
+    const best = top(S1.filter(o => R_(o) != null), o => o.score, 1)[0], slow = top(M.filter(m => m.group === "open"), m => m.latency ? m.latency.mean_ms : null, 1)[0];
+    // Gap to Luna keeps the earlier version: the top model among those in the analysis; a model with "analysis": false
+    // (developer-submitted; user, 2026-12-07: only this tile) is left out
+    const gb = top(S1.filter(o => o.analysis !== false), o => o.score, 1)[0];
+    const [r1, r2] = top(S1, R_, 2), gaps = D.domains.map(d => gb.domains[d.id] - LUNA.domains[d.id]), lo = Math.min(...gaps), hi = Math.max(...gaps);
     const sec = v => `${(v / 1000).toFixed(v >= 1000 ? 1 : 2)} s`, sg = v => (v > 0 ? "+" : v < 0 ? "−" : "") + f1(Math.abs(v));
     const gx = v => (v + 50) / 60 * 100;
     // the domains far behind, named under their dots (one label per cluster 8 points apart)
@@ -185,11 +190,11 @@
         mini([[esc(best.name), best.score, "var(--cap)"], ["GPT-6 Luna", LUNA.score, "var(--s2)"]], 100, f1)],
       ["glance", "", "&lt;&thinsp;0.3<small> s</small>", "System One is fast", "Every open System One model answers within 0.3 s per task on one H100; GPT-6 is timed through its API.",
         mini([["Slowest open", slow.latency.mean_ms, "var(--lat)"], ["GPT-6 Luna", LUNA.latency.mean_ms, "var(--s2)"]], 3000, sec)],
-      ["reliability", "rrank", `${ord(RANK.get(best.key))}<span class="arr">→</span>${ord(RANK_R.get(best.key))}`, "Top score ≠ most reliable", `${esc(best.name)}, the top scorer, is ${ord(RANK_R.get(best.key))} in reliability.`,
+      ["reliability", "rrank", `${ord(RANK.get(best.key))}<span class="arr">→</span>${ord(RANK_R.get(best.key))}`, "Top score ≠ most reliable", `${esc(best.name)}, the top scorer${RANK.get(best.key) > 1 ? " with a reliability run" : ""}, is ${ord(RANK_R.get(best.key))} in reliability.`,
         mini([r1, r2, best].map(o => [`<span class="rkn">#${RANK_R.get(o.key)}</span>${esc(o.name)}`, R_(o), "var(--rel)"]), 100, f1)],
-      ["domains", "gap", `${sg(lo)}<small>&nbsp;to ${sg(hi)}</small>`, "Gap to Luna varies by domain", `${esc(best.name)}, the top System One model, minus GPT-6 Luna in each of the 11 domains (leaderboard tier). Left of the Luna line: behind Luna. Dots coloured by domain family.`, dots],
+      ["domains", "gap", `${sg(lo)}<small>&nbsp;to ${sg(hi)}</small>`, "Gap to Luna varies by domain", `${esc(gb.name)}, the top System One model${RANK.get(gb.key) > 1 ? " in the paper" : ""}, minus GPT-6 Luna in each of the 11 domains (leaderboard tier). Left of the Luna line: behind Luna. Dots coloured by domain family.`, dots],
     ];
-    const CAP = ["Score", "Mean time per task", "Reliability R", `${esc(best.name)} minus GPT-6 Luna, per domain`];
+    const CAP = ["Score", "Mean time per task", "Reliability R", `${esc(gb.name)} minus GPT-6 Luna, per domain`];
     $("#kres").innerHTML = tiles.map(([sec_, k, big, h, p, viz], i) => `<div class="kr"><a class="krl" href="#${sec_}"${k.startsWith("view:") ? ` data-view="${k.slice(5)}"` : k ? ` data-chart="${k}"` : ""}><div class="big">${big}</div><h3>${h}</h3></a>
       <button class="info" type="button" data-info="${esc(p)}">i</button>${viz}<span class="kcap">${CAP[i]}</span></div>`).join("");
   }
@@ -585,7 +590,7 @@
     return c.some((p, i) => cross([A, B], [p, c[(i + 1) % 4]])); };
   const segPt = (l, x, y) => { const [x1, y1, x2, y2] = l, dx = x2 - x1, dy = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(x1 + t * dx - x, y1 + t * dy - y); };
-  function labels(svg, items, bounds, only, obst = []) {
+  function labels(svg, items, bounds, only, obst = [], cols = null) {
     const g = S("g", {}, svg), L = items.filter(it => !only || only.has(it.m.key)), h = 14;
     const ms = S("text", { class: "lbl", x: -999, y: -999 }, g);
     for (const it of L) { ms.textContent = it.label; const w = ms.getComputedTextLength(); it.w = (w > 0 ? w : it.label.length * 6.3) + 3; }
@@ -596,7 +601,17 @@
       const w = it.w, out = [], box = (x0, y0) => ({ x0, x1: x0 + w, y0, y1: y0 + h }), gp = dotR(it.m) + 3.5, dg = dotR(it.m) * .75;
       for (const [x0, y0, c] of [[it.x + gp, it.y - h / 2, 0], [it.x - gp - w, it.y - h / 2, 1], [it.x - w / 2, it.y - gp - h, 1.5], [it.x - w / 2, it.y + gp, 1.5],
         [it.x + dg, it.y - dg - h, 2], [it.x + dg, it.y + dg, 2], [it.x - dg - w, it.y - dg - h, 2.5], [it.x - dg - w, it.y + dg, 2.5]]) out.push({ b: box(x0, y0), c, l: null });
-      for (const R of [24, 36, 52, 72]) for (let k = 0; k < 16; k++) {
+      // a point of a dense cluster (cols.on) may take a spot in a label column beside the cluster (cols.xl, cols.xr): its
+      // leader runs from the point to the column, so the cluster's labels line up instead of fanning out
+      if (cols && cols.on.has(it)) for (let dy = -72; dy <= 72; dy += 3) {
+        const y = it.y + dy, r0 = dotR(it.m) + 2;
+        for (const [side, xc] of [[1, cols.xr], [-1, cols.xl]]) {
+          const dx = xc - it.x; if (side * dx < 10) continue;
+          const len = Math.hypot(dx, dy), b = side > 0 ? box(xc + 3, y - h / 2) : box(xc - 3 - w, y - h / 2);
+          out.push({ b, c: 3 + len * .03 + Math.abs(dy) * .12, l: [it.x + dx / len * r0, it.y + dy / len * r0, xc, y] });
+        }
+      }
+      if (!(cols && cols.on.has(it))) for (const R of [24, 36, 52, 72]) for (let k = 0; k < 16; k++) {
         const t = k * Math.PI / 8, dx = Math.cos(t), dy = Math.sin(t), ex = it.x + dx * R, ey = it.y + dy * R;
         const b = dx > .38 ? box(ex + 2, ey - h / 2) : dx < -.38 ? box(ex - 2 - w, ey - h / 2) : box(ex - w / 2, dy < 0 ? ey - h - 1 : ey + 1);
         const r0 = dotR(it.m) + 2; out.push({ b, c: 6 + R * .14, l: [it.x + dx * r0, it.y + dy * r0, ex, ey] });
@@ -607,7 +622,7 @@
     const own = C.map((cs, i) => cs.map(c => { if (!c.b) return c.c; let v = c.c;
       const bd = q => Math.hypot(Math.max(c.b.x0 - q.x, 0, q.x - c.b.x1), Math.max(c.b.y0 - q.y, 0, q.y - c.b.y1)), d0 = c.l ? 2 : bd(L[i]);
       for (const p of PB) { if (ov(c.b, p)) v += 1e4 + 50 * area(c.b, p); if (p.it === L[i]) continue;
-        if (c.l && segPt(c.l, p.it.x, p.it.y) < 8) v += 1500;
+        if (c.l && segPt(c.l, p.it.x, p.it.y) < (cols ? dotR(p.it.m) + 4 : 8)) v += 1500;
         if (bd(p.it) < d0 + 7) v += 900; }                    // another point as close as its own: the label would read as that point's
       for (const o of obst) { if (ov(c.b, o)) v += o.w ?? 40; if (c.l && segBox(c.l, o)) v += (o.w ?? 40) / 8; }
       return v; }));
@@ -618,7 +633,7 @@
       return v; };
     const n = L.length; let bestSel = null, bestCost = Infinity, seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let run = 0; run < 6; run++) {
+    for (let run = 0; run < (cols ? 40 : 6); run++) {
       const sel = new Array(n).fill(-1), order = [...Array(n).keys()].sort((a, b) => L[a].y - L[b].y);
       if (run) for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
       const costOf = (i, k) => { let v = own[i][k]; for (let j = 0; j < n; j++) if (j !== i && sel[j] >= 0) v += pair(C[i][k], C[j][sel[j]]); return v; };
@@ -704,7 +719,7 @@
     } else if (insKey === "null" || insKey === "sn") {
       const { svg, W, H } = frame(host, P.pair ? .9 : .56, host.clientWidth < 460 ? 400 : 340, 540), m = { l: 44, r: 20, t: 30, b: 40 };
       const RL = S1.filter(o => o.reliability);
-      let pts; const rb = [];                                  // the R labels' boxes: model labels keep off them
+      let pts, cols = null; const rb = [];                                  // the R labels' boxes: model labels keep off them
       if (insKey === "null") {
         const xs = v => m.l + (v - 28) / 46 * (W - m.l - m.r), ys = v => H - m.b - v / .9 * (H - m.t - m.b);
         axes(svg, W, H, m, xs, ys, [30, 40, 50, 60, 70].map(v => [v, v]), [0, .2, .4, .6, .8].map(v => [v, v.toFixed(1)]), "Score →", "↑ Null discrimination N");
@@ -720,21 +735,27 @@
         rb.push(...lineBoxes(tl, 3, 25));
         pts = RL.map(o => ({ m: o, x: xs(o.score), y: ys(o.reliability.N), label: o.name, aria: `score ${f2(o.score)}, N ${o.reliability.N.toFixed(2)}` }));
       } else {
-        const xs = v => m.l + (v - .3) / .72 * (W - m.l - m.r), ys = v => H - m.b - v / .85 * (H - m.t - m.b);
+        // Wide charts (user, 2026-12-07, once WeMM-Decision-27B joined the crowded top-right corner: "where is WeMM?",
+        // then "it's still a bit messy"): the S axis runs on to 1.25 and N to 0.9 to leave room for two label columns
+        // beside the cluster; the R curves stop at S = 1. Phones keep the earlier axes (S to 1.02, N to 0.85).
+        const wide = W >= 460, xm = wide ? 1.25 : 1.02, ym = wide ? .9 : .85;
+        const xs = v => m.l + (v - .3) / (xm - .3) * (W - m.l - m.r), ys = v => H - m.b - v / ym * (H - m.t - m.b);
         axes(svg, W, H, m, xs, ys, [.4, .5, .6, .7, .8, .9, 1].map(v => [v, v.toFixed(1)]), [0, .2, .4, .6, .8].map(v => [v, v.toFixed(1)]), "Option-order stability S →", "↑ Null discrimination N");
         const g = S("g", {}, svg);
         for (const r of [.2, .4, .6, .8]) {
-          const d = [], cp = []; for (let s = .3; s <= 1.02; s += .01) { const n = r * r / s; if (n <= .85) { d.push(`${d.length ? "L" : "M"}${xs(s)} ${ys(n)}`); cp.push([xs(s), ys(n)]); } }
+          const d = [], cp = []; for (let s = .3; s <= (wide ? 1.0001 : 1.02); s += .01) { const n = r * r / s; if (n <= ym) { d.push(`${d.length ? "L" : "M"}${xs(s)} ${ys(n)}`); cp.push([xs(s), ys(n)]); } }
           rb.push(...lineBoxes(cp, 2, 6));                  // labels may cross the light curves, at a small cost
           S("path", { d: d.join(""), fill: "none", stroke: "#c9c7bd", "stroke-dasharray": "4 4", "stroke-width": 1.1 }, g);
-          const s0 = Math.max(.3, r * r / .85);            // label where the curve enters the plot (top or left), away from the points
+          const s0 = Math.max(.3, r * r / ym);            // label where the curve enters the plot (top or left), away from the points
           S("text", { class: "tick", x: xs(s0) + 6, y: ys(r * r / s0) + 14, "text-anchor": "start" }, g).textContent = `R = ${r * 100}`;
           rb.push({ x0: xs(s0) + 2, x1: xs(s0) + 56, y0: ys(r * r / s0) + 2, y1: ys(r * r / s0) + 18, w: 1e4 });   // never covered
         }
         pts = RL.map(o => ({ m: o, x: xs(o.reliability.S), y: ys(o.reliability.N), label: o.name, aria: `S ${o.reliability.S.toFixed(2)}, N ${o.reliability.N.toFixed(2)}` }));
+        const dense = pts.filter(p => pts.some(q => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 26));   // points with a near neighbour
+        if (wide && dense.length > 4) cols = { on: new Set(dense), xl: Math.min(...dense.map(p => p.x)) - 18, xr: Math.max(...dense.map(p => p.x)) + 18 };
       }
       points(svg, pts, o => mtip(o, `<br><span class="m">${f1(o.reliability.R)}</span> <span class="s">R · #${RANK_R.get(o.key)} of ${NR} · S ${o.reliability.S.toFixed(2)} · N ${o.reliability.N.toFixed(2)}</span>`));
-      labels(svg, pts, { x0: m.l, x1: W - m.r + 14, y0: m.t - 4, y1: H - m.b }, W < 460 ? new Set([...top(RL, R_, 3), ...top(RL, o => o.score, 3), ...RL.filter(closed), ...top(RL, o => -R_(o), 2)].map(o => o.key)) : null, rb);
+      labels(svg, pts, { x0: m.l, x1: W - m.r + 14, y0: m.t - 4, y1: H - m.b }, W < 460 ? new Set([...top(RL, R_, 3), ...top(RL, o => o.score, 3), ...RL.filter(closed), ...top(RL, o => -R_(o), 2)].map(o => o.key)) : null, rb, cols);
       LG.innerHTML = sizeLegend(false);
     } else if (insKey === "order") {
       orderChart(host, LG);
